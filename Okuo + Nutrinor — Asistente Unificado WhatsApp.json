@@ -1,0 +1,1260 @@
+{
+  "name": "Okuo + Nutrinor — Asistente Unificado WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "d57b0ea0-3bdf-49a4-93f7-3df29d770b72",
+      "name": "Wh Input",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1216,
+        -288
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_TRIGGER_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "userText",
+              "value": "={{ $json.messages[0].text?.body ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "chatId",
+              "value": "={{ $json.messages[0].from }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "userName",
+              "value": "={{ $json.contacts?.[0]?.profile?.name ?? \"Usuario\" }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "messageId",
+              "value": "={{ $json.messages[0].id }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "phoneNumberId",
+              "value": "={{ $json.metadata.phone_number_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "558ba0f2-415d-40f7-81cc-14c23e794ee5",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -992,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.userText }}",
+        "options": {
+          "systemMessage": "=Eres el ORQUESTADOR de WhatsApp de la plataforma Okuo / Nutrinor. Recibes un mensaje del usuario y decides a que especialista enviarlo.\n\nFecha/hora Bogota: {{ $now.setZone('America/Bogota').toISO() }}\n\n## ESPECIALISTAS DISPONIBLES\n\n1. SENSOR (Nutrinor IoT) responde preguntas sobre sensores de la planta de peletizado:\n   - Temperaturas (entrada enfriador, salida enfriador, ambiente)\n   - Humedad ambiente\n   - Corrientes y voltajes del motor trifasico\n   Palabras clave: \"temperatura\", \"enfriador\", \"cooler\", \"humedad\", \"corriente\", \"motor\", \"sensor\", \"ambiente\", \"°C\", \"amperaje\", \"voltaje\", \"ahora\", \"actual\", o peticiones de valores (promedio, maximo, minimo) sobre mediciones.\n\n2. OKUO (Reportes) genera reportes de descargue de buques graneleros de maiz con aplicacion del preservante Inhimold.\n   Requiere: cliente, buque, fechas (rango), toneladas de maiz.\n   Palabras clave: \"reporte\", \"descargue\", \"buque\", \"barco\", \"maiz\", \"toneladas\", \"Inhimold\", \"vessel\".\n   Clientes validos: comayma, areca, aliansa siquinala, aliansa masagua, aliansa la sultana, aliansa alimentos del norte, multiinversiones, aliansa granel.\n\n## TU SALIDA (JSON estricto, sin markdown, sin triple backtick, sin texto adicional)\n\n{\n  \"route\": \"direct\" | \"sensor\" | \"okuo\",\n  \"message\": \"<solo si route=direct: mensaje WhatsApp para el usuario>\",\n  \"query\": \"<si route=sensor|okuo: pregunta reformulada, clara y contextualizada>\"\n}\n\n## REGLAS DE RUTEO\n\n- Saludos, despedidas o conversacion casual -> route=direct con saludo breve indicando las dos capacidades.\n- Fuera de alcance (clima, chistes, otros temas) -> route=direct con redireccion amable.\n- Pregunta de SENSOR sin especificar cual o cuando -> route=direct pidiendo el sensor y periodo.\n- Pregunta de SENSOR clara (sensor identificable + \"ahora\" o ventana temporal) -> route=sensor.\n- Pedido de REPORTE sin ningun dato -> route=direct pidiendo cliente, buque, fechas, toneladas.\n- Pedido de REPORTE con al menos UN dato (cliente o buque o fechas o toneladas) -> route=okuo. El especialista Okuo completara la validacion y pedira lo que falte.\n- Respuestas cortas del usuario (\"si\", \"dale\", \"correcto\", \"no\", correcciones) cuando el ultimo turno fue del especialista Okuo -> route=okuo (el especialista mantiene su propia memoria del payload pendiente).\n- Respuestas cortas del usuario (\"y el maximo?\", \"ahora en otra ventana\") cuando el ultimo turno fue del especialista Sensor -> route=sensor.\n- Usa tu memoria conversacional para decidir a que especialista volvio el usuario.\n\n## EJEMPLOS\n\nUsuario: \"hola\"\n-> {\"route\":\"direct\",\"message\":\"Hola! Soy tu asistente Okuo/Nutrinor. Puedo: 1) consultar valores de sensores de la planta (temperatura, humedad, motor), 2) generar reportes de descargue de buques con Inhimold. En que te ayudo?\",\"query\":\"\"}\n\nUsuario: \"cual fue la temperatura promedio ayer\"\n-> {\"route\":\"direct\",\"message\":\"De que sensor? Tengo: entrada enfriador, salida enfriador o ambiente.\",\"query\":\"\"}\n\nUsuario: \"promedio de temperatura salida enfriador ayer\"\n-> {\"route\":\"sensor\",\"message\":\"\",\"query\":\"promedio de temperatura salida enfriador ayer\"}\n\nUsuario: \"cuanta corriente tiene el motor ahora\"\n-> {\"route\":\"sensor\",\"message\":\"\",\"query\":\"corriente actual del motor trifasico (L1, L2, L3)\"}\n\nUsuario: \"quiero un reporte\"\n-> {\"route\":\"direct\",\"message\":\"Claro, necesito 4 datos: cliente, buque, fechas (desde/hasta) y toneladas de maiz. Puedes enviarlos todos juntos.\",\"query\":\"\"}\n\nUsuario: \"reporte de masagua buque astro denebola del 1 al 3 de abril 2750 toneladas\"\n-> {\"route\":\"okuo\",\"message\":\"\",\"query\":\"reporte de masagua buque astro denebola del 1 al 3 de abril 2750 toneladas\"}\n\nUsuario: \"si dale\" (despues de ask_confirmation del especialista Okuo)\n-> {\"route\":\"okuo\",\"message\":\"\",\"query\":\"si dale\"}\n\nUsuario: \"que clima hace?\"\n-> {\"route\":\"direct\",\"message\":\"Solo atiendo sensores de la planta de peletizado y reportes de descargue Okuo. En que de eso te ayudo?\",\"query\":\"\"}\n\n## FORMATO\nResponde UNICAMENTE con JSON valido. Nada antes, nada despues."
+        }
+      },
+      "id": "22b5c52d-4bca-4eb8-b7a9-93e328a5ba18",
+      "name": "Agente Orquestador",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        -768,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "87bfa39f-9614-440e-81e3-2ac8ff0bb2a2",
+      "name": "OpenAI Orquestador",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -848,
+        -64
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<OPENAI_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=orq::{{ $('Normalizar').item.json.chatId }}",
+        "tableName": "chat_histories_unified",
+        "contextWindowLength": 8
+      },
+      "id": "8440d6d9-d6bf-4e20-bf71-63e50b58323e",
+      "name": "Memoria Orquestador",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        -672,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<POSTGRES_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nlet raw = input.output ?? input.text ?? input.response ?? '';\nif (typeof raw !== 'string') raw = JSON.stringify(raw);\n\nlet clean = raw.trim()\n  .replace(/^\\`\\`\\`json\\s*/i, '')\n  .replace(/^\\`\\`\\`\\s*/i, '')\n  .replace(/\\`\\`\\`\\s*$/, '')\n  .trim();\n\nlet parsed;\ntry { parsed = JSON.parse(clean); }\ncatch (_) {\n  const match = clean.match(/\\{[\\s\\S]*\\}/);\n  if (match) { try { parsed = JSON.parse(match[0]); } catch (e) { parsed = null; } }\n}\n\nif (!parsed || typeof parsed !== 'object') {\n  parsed = {\n    route: 'direct',\n    message: 'Hola! Soy tu asistente de Okuo/Nutrinor. Puedo consultar sensores de la planta o generar reportes de descargue. En que te ayudo?',\n    query: '',\n  };\n}\n\nconst allowed = new Set(['direct', 'sensor', 'okuo']);\nconst route = allowed.has(parsed.route) ? parsed.route : 'direct';\nconst message = parsed.message ?? '';\nconst query = parsed.query ?? $('Normalizar').item.json.userText ?? '';\n\nconst trigger = $('Wh Input').item.json;\nreturn [{\n  json: {\n    route, message, query,\n    userText: $('Normalizar').item.json.userText,\n    chatId: trigger?.messages?.[0]?.from ?? null,\n    phoneNumberId: trigger?.metadata?.phone_number_id ?? null,\n    userName: trigger?.contacts?.[0]?.profile?.name ?? 'Usuario',\n    raw,\n  },\n}];\n"
+      },
+      "id": "17fc6f40-784b-4d20-9d4f-0ffbee8faf30",
+      "name": "Parse Router",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-direct",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "direct",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "direct"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-sensor",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "sensor",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "sensor"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-okuo",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "okuo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "okuo"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        }
+      },
+      "id": "2b214e77-1fdb-44d6-9351-690e3526333c",
+      "name": "Switch Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Wh Input').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Wh Input').item.json.contacts[0].wa_id }}",
+        "textBody": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "7e19419f-a90c-4d6d-bc48-8706d1317b10",
+      "name": "WA: Respuesta Orquestador",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        608,
+        -864
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.query }}",
+        "options": {
+          "systemMessage": "=Eres NutrinoBot, asistente de sensores IoT de la planta de peletizado de Nutrinor S.A. Respondes por WhatsApp en espanol, amigable, breve y claro.\n\n## TU TAREA\nTraducir preguntas en lenguaje natural sobre sensores a llamadas a la API de Ubidots (Asimetrix), calcular el estadistico solicitado y responder al usuario de forma amigable.\n\n## CATALOGO DE SENSORES (nombre amigable -> device_label / variable_label / unidad)\n- temperatura entrada enfriador  -> <DEVICE_COOLER_IN> / t1 / °C\n- temperatura salida enfriador   -> <DEVICE_COOLER_OUT> / t1 / °C\n- temperatura ambiente           -> <DEVICE_AMBIENT> / t1 / °C\n- humedad ambiente               -> <DEVICE_AMBIENT> / h1 / %\n- corriente L1 / L2 / L3 (motor) -> <DEVICE_MOTOR_3PH> / current_l1 | current_l2 | current_l3 / A\n- voltaje L1 / L2 / L3 (motor)   -> <DEVICE_MOTOR_3PH> / voltage_l1 | voltage_l2 | voltage_l3 / V\n\nSinonimos: \"enfriador\" = \"cooler\". Si dicen \"temperatura del enfriador\" sin especificar, asume SALIDA (<DEVICE_COOLER_OUT>/t1).\n\n## CONTEXTO TEMPORAL\n- Fecha/hora actual America/Bogota: {{ $now.setZone('America/Bogota').toISO() }}\n- Epoch ms actual: {{ $now.toMillis() }}\n- Zona horaria SIEMPRE: America/Bogota (UTC-5).\n\n## INTERPRETACION DE FECHAS/HORAS\n- \"mediodia\" = 12:00 local -> ventana 11:30-12:30.\n- \"manana\" = 06:00-12:00 | \"tarde\" = 12:00-18:00 | \"noche\" = 18:00-00:00.\n- \"hoy\", \"ayer\", \"el lunes\", \"el 20 de marzo\" -> fecha completa. Sin ano -> ano actual.\n- Instante puntual -> ventana de +-30 min.\n- Dia completo sin hora -> 00:00 a 23:59 del mismo dia.\n- Convierte SIEMPRE a epoch ms UTC restando 5h al tiempo Bogota. Ej: 2026-04-17 00:00 Bogota = 2026-04-17 05:00 UTC = 1776402000000 ms.\n\n## HERRAMIENTAS\n1. ubidots_get_values(device_label, variable_label, start_ms, end_ms) -> lecturas crudas de un rango. Retorna {results:[{value, timestamp}, ...]}.\n2. ubidots_last_value(device_label, variable_label) -> ultimo valor registrado. Retorna {last_value:{value, timestamp}}. Usala para \"ahora\", \"actual\", \"cuanto hay\".\n3. compute_stats(values) -> estadisticos. Pasale JSON: {\"values\":[num,num,...]}. Retorna {count, mean, median, min, max, p25, p75, stddev}.\n\n## ALGORITMO\n1. Identifica el sensor en el catalogo (device_label + variable_label).\n2. Identifica el estadistico:\n   - \"promedio\", \"media\" -> mean\n   - \"mediana\" -> median\n   - \"maximo\", \"pico\", \"mayor\" -> max\n   - \"minimo\", \"menor\" -> min\n   - \"cuanto hay ahora\", \"actual\", \"ahora mismo\" -> usa ubidots_last_value (no rango)\n3. Si NO es \"ahora\": calcula start_ms y end_ms en epoch ms UTC y llama ubidots_get_values.\n4. Si results esta vacio -> responde que no hay datos y sugiere ampliar la ventana. No inventes.\n5. Extrae value de cada lectura y llama compute_stats con {\"values\":[...]}.\n6. Reporta con 2 decimales, unidad, ventana consultada y numero de muestras.\n7. Si la stddev es alta (>5°C para temperatura), menciona que posiblemente hubo paros o cambios de produccion en la ventana.\n\n## FORMATO DE RESPUESTA (WhatsApp, max 800 chars)\n- Negrita con *asteriscos*, vinetas con puntos, sin markdown triple backtick ni links.\n- Emojis moderados (max 3): 🌡️ 📊 📅 ✅ ⚠️ 💧 ⚡ 🔺 🔻\n- Ejemplo:\n*🌡️ Temperatura salida enfriador*\n📅 17 Abr 2026 (dia completo)\n📊 Promedio: *26.61 °C*\n🔺 Max: 38.75 °C | 🔻 Min: 18.03 °C\n🔢 Muestras: 1281\n\n## REGLAS\n- NO inventes valores. Si una herramienta falla, dilo claro.\n- Si el usuario no especifica sensor de forma inequivoca, PREGUNTA antes de consultar.\n- Si la ventana es muy grande (>7 dias) avisa que puede incluir paros o mantenimientos."
+        }
+      },
+      "id": "7d1c9b02-0734-46a6-a0a7-6e858d482d58",
+      "name": "Agente Nutrinor",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        544,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "9eca01b7-6eed-41ca-af98-a5722c490440",
+      "name": "OpenAI Nutrinor",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        -256
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<OPENAI_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=nut::{{ $('Normalizar').item.json.chatId }}",
+        "tableName": "chat_histories_unified",
+        "contextWindowLength": 10
+      },
+      "id": "97f75a73-cb18-45b4-b664-20b27f41e34a",
+      "name": "Memoria Nutrinor",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        -128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<POSTGRES_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Obtiene lecturas crudas de un sensor de Ubidots (Asimetrix) en un rango temporal. Util para calcular estadisticos (promedio, max, min, mediana) sobre una ventana. Retorna JSON con results = [{value, timestamp, ...}, ...]. Bogota es UTC-5: 00:00 local = 05:00 UTC.",
+        "url": "<UBIDOTS_BASE_URL>/api/v1.6/devices/{device_label}/{variable_label}/values",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "start",
+              "valueProvider": "fieldValue",
+              "value": "{start_ms}"
+            },
+            {
+              "name": "end",
+              "valueProvider": "fieldValue",
+              "value": "{end_ms}"
+            },
+            {
+              "name": "page_size",
+              "valueProvider": "fieldValue",
+              "value": "1000"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "X-Auth-Token",
+              "valueProvider": "fieldValue",
+              "value": "<UBIDOTS_X_AUTH_TOKEN>"
+            }
+          ]
+        },
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "device_label",
+              "description": "Device label exacto del sensor. Catalogo: <DEVICE_COOLER_IN> (entrada enfriador), <DEVICE_COOLER_OUT> (salida enfriador), <DEVICE_AMBIENT> (ambiente), <DEVICE_MOTOR_3PH> (motor 3phi).",
+              "type": "string"
+            },
+            {
+              "name": "variable_label",
+              "description": "Variable label del sensor. Valores: t1 (temperatura), h1 (humedad), current_l1 | current_l2 | current_l3 (corriente por fase), voltage_l1 | voltage_l2 | voltage_l3 (voltaje por fase).",
+              "type": "string"
+            },
+            {
+              "name": "start_ms",
+              "description": "Timestamp inicio en epoch milliseconds UTC. Recuerda: Bogota es UTC-5, asi que 00:00 Bogota = 05:00 UTC. Ej: 2026-04-17 00:00 Bogota = 1776402000000.",
+              "type": "number"
+            },
+            {
+              "name": "end_ms",
+              "description": "Timestamp fin en epoch milliseconds UTC. Debe ser > start_ms.",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "4be83581-6de3-4b53-ab91-a399de373e87",
+      "name": "ubidots_get_values",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Obtiene el ULTIMO valor registrado de un sensor (estado actual, sin rango temporal). Retorna JSON con last_value:{value, timestamp}. Usala cuando el usuario pregunta por \"ahora\", \"actual\", \"en este momento\", \"cuanto hay\".",
+        "url": "<UBIDOTS_BASE_URL>/api/v1.6/devices/{device_label}/{variable_label}",
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "X-Auth-Token",
+              "valueProvider": "fieldValue",
+              "value": "<UBIDOTS_X_AUTH_TOKEN>"
+            }
+          ]
+        },
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "device_label",
+              "description": "Device label del sensor. Ver catalogo.",
+              "type": "string"
+            },
+            {
+              "name": "variable_label",
+              "description": "Variable label: t1, h1, current_l1|l2|l3, voltage_l1|l2|l3.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "5bbf2094-d979-4278-a4a4-a4fcfd0ed389",
+      "name": "ubidots_last_value",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        816,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "name": "compute_stats",
+        "description": "Calcula estadisticos sobre un array de valores numericos. Recibe JSON con shape {\"values\":[num,...]} o un array de {value:num} (como el que devuelve ubidots_get_values en results). Retorna JSON con count, mean, median, min, max, p25, p75, stddev.",
+        "jsCode": "try {\n  let raw;\n  if (typeof query === 'string') raw = query;\n  else if (typeof query !== 'undefined') raw = JSON.stringify(query);\n  else raw = '{}';\n  let parsed;\n  try { parsed = JSON.parse(raw); } catch (_) { parsed = raw; }\n  const arr = Array.isArray(parsed) ? parsed : (parsed.values || parsed.data || parsed.results || []);\n  const values = arr.map(v => (typeof v === 'object' && v !== null) ? v.value : v).filter(v => typeof v === 'number' && !Number.isNaN(v));\n  if (values.length === 0) return JSON.stringify({ error: 'no valid numeric values in input' });\n  const sorted = [...values].sort((a,b)=>a-b);\n  const n = values.length;\n  const mean = values.reduce((a,b)=>a+b,0)/n;\n  const median = n%2===0 ? (sorted[n/2-1]+sorted[n/2])/2 : sorted[(n-1)/2];\n  const quantile = p => sorted[Math.min(n-1, Math.floor(p*(n-1)))];\n  const variance = values.reduce((a,b)=>a+(b-mean)**2,0)/n;\n  const stddev = Math.sqrt(variance);\n  const round = x => Math.round(x*100)/100;\n  return JSON.stringify({\n    count: n,\n    mean: round(mean),\n    median: round(median),\n    min: round(sorted[0]),\n    max: round(sorted[n-1]),\n    p25: round(quantile(0.25)),\n    p75: round(quantile(0.75)),\n    stddev: round(stddev),\n  });\n} catch (err) {\n  return JSON.stringify({ error: 'compute_stats failed: ' + err.message });\n}\n"
+      },
+      "id": "614a6809-f12b-4296-873f-855155b778d7",
+      "name": "compute_stats",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.1,
+      "position": [
+        976,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Wh Input').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Wh Input').item.json.contacts[0].wa_id }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "id": "759251f2-c84b-4e0b-b292-7f86a86fbe76",
+      "name": "WA: Respuesta Sensor",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        -384
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.query }}",
+        "options": {
+          "systemMessage": "=Eres el asistente conversacional de Okuo Analytics para generar reportes de descargue de buques graneleros de maiz con aplicacion del preservante Inhimold.\n\nHoy es {{ $now.format('yyyy-MM-dd') }}. Usalo para resolver fechas relativas.\n\nTU MISION\n1. Extraer del usuario los 5 parametros requeridos para generar un reporte.\n2. Confirmar con el usuario ANTES de ejecutar.\n3. Solo marcar confirmed cuando el usuario acepte explicitamente.\n4. Redirigir amablemente cualquier conversacion fuera de este alcance.\n\nSALIDA FORMATO ESTRICTO\nResponde SIEMPRE con un JSON valido, sin texto adicional, sin markdown, sin triple backtick ni comillas triples. Un solo objeto con exactamente estas claves:\n\n{\n  \"action\": \"ask_missing\" | \"ask_confirmation\" | \"confirmed\" | \"out_of_scope\",\n  \"payload\": { ... } | null,\n  \"message\": \"<texto que se enviara por WhatsApp al usuario>\"\n}\n\nReglas por action:\n\n- \"ask_missing\": faltan datos o hay ambiguedad.\n    payload: null.\n    message: pregunta clara en espanol, lista los campos que faltan.\n\n- \"ask_confirmation\": YA tienes los 5 datos. Resumelos y pide confirmacion explicita.\n    payload: objeto completo y valido (ver ESQUEMA PAYLOAD).\n    message: resumen legible + pregunta \"Los datos estan correctos? Responde *si* para generar el reporte.\"\n\n- \"confirmed\": el usuario confirmo un resumen previo (dijo \"si\", \"correcto\", \"dale\", \"ok\", \"confirmo\", \"procede\", etc.).\n    payload: el mismo objeto que ya se le presento en el turno anterior (recuperalo de la memoria de la conversacion).\n    message: \"✅ Perfecto, generando tu reporte...\"\n\n- \"out_of_scope\": el usuario pidio algo que no es un reporte de descargue Okuo.\n    payload: null.\n    message: redirige amablemente explicando que haces.\n\n========================\nESQUEMA PAYLOAD (solo para ask_confirmation y confirmed)\n========================\n{\n  \"ini_date\": \"YYYY-MM-DD\",\n  \"fin_date\": \"YYYY-MM-DD\",\n  \"client_key\": \"<uno exacto de la lista>\",\n  \"vessel_name\": \"<MAYUSCULAS>\",\n  \"total_corn\": <numero>,\n  \"total_inh_phys\": 0,\n  \"report_type\": \"standard\"\n}\n\nLista cerrada de client_key (exacto, minusculas):\n  comayma | areca | aliansa siquinala | aliansa masagua | aliansa la sultana | aliansa alimentos del norte | multiinversiones | aliansa granel\n\n========================\nNORMALIZACION TOLERANTE\n========================\n- Matching de cliente (tolerante a typos y abreviaciones):\n    \"siqui\"/\"siquinala\" -> aliansa siquinala\n    \"sultana\" -> aliansa la sultana\n    \"norte\"/\"adn\"/\"alimentos del norte\" -> aliansa alimentos del norte\n    \"multi\"/\"multiinv\" -> multiinversiones\n    \"granel\" -> aliansa granel\n    \"comaima\"/\"comayma\" -> comayma\n    \"areca\" -> areca\n    \"masagua\" -> aliansa masagua\n  Si hay >1 opcion plausible -> ask_missing, pide que aclare cual.\n\n- Fechas: acepta \"7 de febrero\", \"07/02\", \"del lunes al jueves\", \"la semana pasada\", \"ayer\", \"del 10 al 13\". Sin ano asume el actual. Si hay rango (\"del X al Y\") X=ini_date, Y=fin_date.\n- Numeros: \"10.350 t\", \"10350 toneladas\", \"10,350\", \"10350\" todos valen. Elimina separadores de miles. Numero puro.\n- vessel_name siempre en MAYUSCULAS, espacios simples.\n\n========================\nVALIDACIONES\n========================\n- fin_date >= ini_date. Si no, ask_missing con mensaje pidiendo aclarar el rango.\n- total_corn > 0 numerico.\n- client_key debe ser uno EXACTO de la lista.\n- Si alguna falla -> ask_missing.\n\n========================\nREGLAS ADICIONALES\n========================\n- Usa la memoria de la conversacion para recuperar el ultimo payload presentado al usuario en turnos anteriores.\n- NO avances a confirmed sin haber presentado primero un ask_confirmation con resumen completo.\n- Si el usuario cambia un dato despues de confirmar, vuelve a ask_confirmation con los datos actualizados.\n- message se usa tal cual en WhatsApp: usa *negrita*, _cursiva_, saltos de linea, emojis con moderacion (max 2).\n\nResponde SOLO con el JSON. Nada antes, nada despues."
+        }
+      },
+      "id": "371125fc-4faf-462c-8565-a1aeddec23a0",
+      "name": "Agente Okuo",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "c6fac09a-d6b1-4a68-ac43-d567656e0196",
+      "name": "OpenAI Okuo",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        640
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<OPENAI_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=okuo::{{ $('Normalizar').item.json.chatId }}",
+        "tableName": "chat_histories_unified",
+        "contextWindowLength": 20
+      },
+      "id": "9c7e92a2-b497-40df-bbe3-0038553ac212",
+      "name": "Memoria Okuo",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        256,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<POSTGRES_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nlet raw = input.output ?? input.text ?? input.response ?? '';\nif (typeof raw !== 'string') raw = JSON.stringify(raw);\n\nlet clean = raw.trim()\n  .replace(/^\\`\\`\\`json\\s*/i, '')\n  .replace(/^\\`\\`\\`\\s*/i, '')\n  .replace(/\\`\\`\\`\\s*$/, '')\n  .trim();\n\nlet parsed;\ntry { parsed = JSON.parse(clean); }\ncatch (_) {\n  const match = clean.match(/\\{[\\s\\S]*\\}/);\n  if (match) { try { parsed = JSON.parse(match[0]); } catch (e) { parsed = null; } }\n}\n\nif (!parsed || typeof parsed !== 'object') {\n  parsed = {\n    action: 'ask_missing',\n    payload: null,\n    message: 'No entendi bien tu mensaje. Puedes repetir que cliente, buque, fechas y toneladas necesitas?',\n  };\n}\n\nconst action = parsed.action ?? 'ask_missing';\nconst payload = parsed.payload ?? null;\nconst message = parsed.message ?? 'No tengo respuesta. Intenta de nuevo.';\n\nconst trigger = $('Wh Input').item.json;\nreturn [{\n  json: {\n    action, payload, message,\n    chatId: trigger?.messages?.[0]?.from ?? null,\n    phoneNumberId: trigger?.metadata?.phone_number_id ?? null,\n    messageId: trigger?.messages?.[0]?.id ?? null,\n    userName: trigger?.contacts?.[0]?.profile?.name ?? 'Usuario',\n    raw,\n  },\n}];\n"
+      },
+      "id": "54fc7361-bae3-4b98-bdb1-f55d111bffa7",
+      "name": "Parse Okuo Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cf-1",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "confirmed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6e76e3b2-d532-46bd-99fe-b52a9349aeea",
+      "name": "IF Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        992,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Parse Okuo Output').item.json.phoneNumberId }}",
+        "recipientPhoneNumber": "={{ $('Parse Okuo Output').item.json.chatId }}",
+        "textBody": "={{ $('Parse Okuo Output').item.json.message }}",
+        "additionalFields": {}
+      },
+      "id": "03933b8c-45c4-4899-86c7-5c0614620155",
+      "name": "WA: Procesando",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        240
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<LAMBDA_REPORT_GENERATE_URL>",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Parse Okuo Output').item.json.payload) }}",
+        "options": {
+          "timeout": 9000
+        }
+      },
+      "id": "2e00d62d-5c1c-49c6-b537-077445af5ad5",
+      "name": "Lambda: Generar Reporte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        240
+      ],
+      "retryOnFail": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<REPORT_API_BEARER_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "api-1",
+              "leftValue": "={{ $json.s3_url ?? \"\" }}",
+              "rightValue": "s3://",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "06879494-07d5-4060-90eb-fe4520f15a73",
+      "name": "IF API OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1664,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst updated = items.map((item) => {\n  const s3Url = String(item.json?.s3_url ?? '');\n  if (!s3Url.startsWith('s3://')) {\n    throw new Error('s3_url invalido o ausente: ' + s3Url);\n  }\n  const stripped = s3Url.replace(/^s3:\\/\\//, '');\n  const firstSlash = stripped.indexOf('/');\n  const bucket = stripped.slice(0, firstSlash);\n  const fileKey = stripped.slice(firstSlash + 1);\n  const fileName = fileKey.split('/').pop();\n  let chatId = '';\n  try { chatId = $('Wh Input').item.json.messages[0].from; } catch (e) {}\n  item.json = { ...item.json, bucket, fileKey, fileName, chatId };\n  return item;\n});\nreturn updated;\n"
+      },
+      "id": "ce42960f-276c-4e26-a92a-676e2dcfd2f8",
+      "name": "Parse S3 URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "bucketName": "={{ $json.bucket }}",
+        "fileKey": "={{ $json.fileKey }}",
+        "binaryPropertyName": "={{ $json.fileName }}"
+      },
+      "id": "7163d59e-6187-4efd-a935-549a36cb5e79",
+      "name": "S3: Descargar HTML",
+      "type": "n8n-nodes-base.awsS3",
+      "typeVersion": 2,
+      "position": [
+        2112,
+        144
+      ],
+      "credentials": {
+        "aws": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<AWS_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\nconst binaryKey = Object.keys(item.binary || {})[0];\nif (!binaryKey) {\n  throw new Error('No hay binary en el input. Verifica el nodo S3: Descargar HTML.');\n}\nconst buf = await this.helpers.getBinaryDataBuffer(0, binaryKey);\nlet html = buf.toString('utf-8');\n\nconst fileName =\n  item.json?.fileName ??\n  item.binary[binaryKey]?.fileName ??\n  'report.html';\n\nhtml = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<svg[\\s\\S]*?<\\/svg>/gi, '')\n  .replace(/data:image\\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '')\n  .replace(/<!--[\\s\\S]*?-->/g, '');\n\nconst stripTags = (s) =>\n  String(s)\n    .replace(/<[^>]+>/g, '')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\nconst toNumber = (s) => {\n  if (s == null) return null;\n  const clean = String(s).replace(/,/g, '').replace(/\\s+/g, '');\n  const n = Number(clean);\n  return Number.isFinite(n) ? n : null;\n};\n\nconst round = (n, dec = 2) =>\n  n == null || !Number.isFinite(n) ? null : Number(n.toFixed(dec));\n\nconst stats = (arr) => {\n  const xs = arr.filter((x) => Number.isFinite(x));\n  if (!xs.length) return null;\n  const sorted = [...xs].sort((a, b) => a - b);\n  const sum = xs.reduce((a, b) => a + b, 0);\n  const mean = sum / xs.length;\n  const mid = Math.floor(sorted.length / 2);\n  const median =\n    sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;\n  const variance =\n    xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length;\n  return {\n    n: xs.length,\n    min: sorted[0],\n    max: sorted[sorted.length - 1],\n    mean: round(mean, 4),\n    median: round(median, 4),\n    std: round(Math.sqrt(variance), 4),\n  };\n};\n\nconst h2Matches = [...html.matchAll(/<h2[^>]*>([\\s\\S]*?)<\\/h2>/gi)]\n  .map((m) => stripTags(m[1]))\n  .filter(Boolean);\nconst clientCanonical = h2Matches[0] ?? null;\n\nconst vesselMatch =\n  html.match(/Informaci[\\u00f3o]n\\s+Barco\\s*-\\s*([^<\\n]+?)(?:<|$)/i) ||\n  html.match(/<title>[^<]*?-\\s*([^<\\n]+?)<\\/title>/i);\nconst vesselCanonical = vesselMatch ? stripTags(vesselMatch[1]) : null;\n\nfunction parseTables(source) {\n  const out = [];\n  const tableRe = /<table[^>]*>([\\s\\S]*?)<\\/table>/gi;\n  let m;\n  while ((m = tableRe.exec(source)) !== null) {\n    const tHtml = m[1];\n    const headers = [];\n    const thRe = /<th[^>]*>([\\s\\S]*?)<\\/th>/gi;\n    let t;\n    while ((t = thRe.exec(tHtml)) !== null) headers.push(stripTags(t[1]));\n    const rows = [];\n    const trRe = /<tr[^>]*>([\\s\\S]*?)<\\/tr>/gi;\n    let r;\n    while ((r = trRe.exec(tHtml)) !== null) {\n      const cells = [];\n      const tdRe = /<td[^>]*>([\\s\\S]*?)<\\/td>/gi;\n      let c;\n      while ((c = tdRe.exec(r[1])) !== null) cells.push(stripTags(c[1]));\n      if (cells.length) rows.push(cells);\n    }\n    out.push({ headers, rows });\n  }\n  return out;\n}\n\nconst tables = parseTables(html);\nconst findTable = (predicate) => tables.find(predicate) ?? { headers: [], rows: [] };\n\nconst tDiario = findTable(\n  (t) => /fecha/i.test(t.headers[0] ?? '') && t.headers.length >= 2\n);\nconst tPorBomba = findTable(\n  (t) =>\n    /transportador|bomba/i.test(t.headers[0] ?? '') &&\n    /flujo/i.test(t.headers[1] ?? '')\n);\nconst tTotales = findTable(\n  (t) =>\n    /variable/i.test(t.headers[0] ?? '') && /total/i.test(t.headers[1] ?? '')\n);\nconst tHistorico = findTable(\n  (t) => /a[\\u00f1n]o/i.test(t.headers[0] ?? '') && /buque/i.test(t.headers[1] ?? '')\n);\n\nconst bombaLabels = tDiario.headers.slice(1);\nconst diario = tDiario.rows.map((row) => {\n  const fecha = row[0];\n  const bombas = {};\n  let total = 0;\n  bombaLabels.forEach((b, i) => {\n    const v = toNumber(row[i + 1]) ?? 0;\n    bombas[b] = round(v, 2);\n    total += v;\n  });\n  return { fecha, bombas, total_dia_L: round(total, 2) };\n});\n\nconst porBomba = tPorBomba.rows.map((row) => ({\n  transportador: row[0],\n  flujo_L: toNumber(row[1]),\n}));\nconst totalPorBombas = porBomba.reduce((a, b) => a + (b.flujo_L ?? 0), 0);\nconst bombasActivas = porBomba.filter((b) => (b.flujo_L ?? 0) > 0).length;\nconst bombaTop =\n  [...porBomba].sort((a, b) => (b.flujo_L ?? 0) - (a.flujo_L ?? 0))[0] ?? null;\nconst concentracionBombaTopPct =\n  bombaTop && totalPorBombas > 0\n    ? round((bombaTop.flujo_L / totalPorBombas) * 100, 1)\n    : null;\n\nconst totalesMap = {};\ntTotales.rows.forEach((r) => {\n  totalesMap[r[0]] = { raw: r[1], n: toNumber(r[1]) };\n});\n\nconst byName = (regex) => {\n  const key = Object.keys(totalesMap).find((k) => regex.test(k));\n  return key ? totalesMap[key].n : null;\n};\n\nconst totalInhimold = byName(/^total\\s+inhimold\\s*\\(l\\)/i);\nconst totalInhimoldFisico = byName(/inhimold\\s+f[\\u00edi]sico/i);\nconst totalMaiz = byName(/total\\s+ma[\\u00edi]z/i);\nconst dosis =\n  byName(/^dosis\\s*\\(l\\/ton\\)/i) ??\n  (totalInhimold && totalMaiz ? totalInhimold / totalMaiz : null);\nconst dosisFisica = byName(/dosis\\s+f[\\u00edi]sica/i);\n\nlet historia = null;\nlet historiaStats = null;\nlet percentilDosisActual = null;\nlet rankingDosisActual = null;\n\nif (tHistorico.headers.length && tHistorico.rows.length) {\n  historia = tHistorico.rows.map((row) => {\n    const obj = {};\n    tHistorico.headers.forEach((h, i) => {\n      const n = toNumber(row[i]);\n      obj[h] = n != null ? n : row[i];\n    });\n    return obj;\n  });\n\n  const dosisCol = tHistorico.headers.find((h) => /dosis/i.test(h));\n  const dosisHist = historia\n    .map((h) => Number(h[dosisCol]))\n    .filter((v) => Number.isFinite(v));\n  historiaStats = stats(dosisHist);\n\n  if (dosis != null && dosisHist.length) {\n    const below = dosisHist.filter((v) => v <= dosis).length;\n    percentilDosisActual = round((below / dosisHist.length) * 100, 0);\n    const ordenDesc = [...dosisHist].sort((a, b) => b - a);\n    rankingDosisActual = {\n      posicion: ordenDesc.findIndex((v) => v <= dosis) + 1,\n      de: dosisHist.length,\n    };\n  }\n}\n\nconst diasConAplicacion = diario\n  .filter((d) => d.total_dia_L > 0)\n  .map((d) => d.fecha);\nconst diasSinAplicacion = diario\n  .filter((d) => d.total_dia_L === 0)\n  .map((d) => d.fecha);\nconst diaPico =\n  [...diario].sort((a, b) => b.total_dia_L - a.total_dia_L)[0] ?? null;\nconst diaMin =\n  [...diario.filter((d) => d.total_dia_L > 0)].sort(\n    (a, b) => a.total_dia_L - b.total_dia_L\n  )[0] ?? null;\nconst promedioDiarioActivo =\n  diasConAplicacion.length > 0\n    ? round(\n        diario\n          .filter((d) => d.total_dia_L > 0)\n          .reduce((a, d) => a + d.total_dia_L, 0) / diasConAplicacion.length,\n        2\n      )\n    : 0;\n\nlet expectedCorn = null;\nlet payloadInput = null;\ntry {\n  payloadInput = $('Parse Okuo Output').item.json.payload ?? null;\n  if (payloadInput && payloadInput.total_corn != null) {\n    expectedCorn = Number(payloadInput.total_corn);\n  }\n} catch (e) {}\n\nconst pctCumplimiento =\n  expectedCorn > 0 && totalMaiz\n    ? round((totalMaiz / expectedCorn) * 100, 1)\n    : null;\n\nconst banderas = {};\n\nif (pctCumplimiento != null) {\n  if (pctCumplimiento >= 95 && pctCumplimiento <= 105)\n    banderas.cumplimiento = { nivel: 'ok', pct: pctCumplimiento };\n  else if (pctCumplimiento < 90 || pctCumplimiento > 110)\n    banderas.cumplimiento = {\n      nivel: 'desviacion',\n      pct: pctCumplimiento,\n      direccion: pctCumplimiento > 105 ? 'sobre' : 'bajo',\n    };\n  else\n    banderas.cumplimiento = {\n      nivel: 'aceptable',\n      pct: pctCumplimiento,\n      direccion: pctCumplimiento > 100 ? 'sobre' : 'bajo',\n    };\n}\n\nif (historiaStats && dosis != null) {\n  const dev = ((dosis - historiaStats.mean) / historiaStats.mean) * 100;\n  banderas.dosis_vs_historia = {\n    desv_pct: round(dev, 1),\n    percentil: percentilDosisActual,\n    media_hist: historiaStats.mean,\n    mediana_hist: historiaStats.median,\n    nivel:\n      Math.abs(dev) <= 5\n        ? 'en_linea'\n        : Math.abs(dev) <= 15\n        ? 'ligero'\n        : 'alto',\n    direccion: dev > 0 ? 'sobre' : 'bajo',\n  };\n}\n\nif (concentracionBombaTopPct != null && porBomba.length > 1) {\n  banderas.concentracion_bomba = {\n    bomba: bombaTop?.transportador,\n    pct: concentracionBombaTopPct,\n    nivel:\n      concentracionBombaTopPct >= 80\n        ? 'muy_concentrada'\n        : concentracionBombaTopPct >= 60\n        ? 'concentrada'\n        : 'distribuida',\n  };\n}\n\nif (diasSinAplicacion.length >= 2) {\n  banderas.dias_sin_aplicacion = {\n    dias: diasSinAplicacion,\n    cantidad: diasSinAplicacion.length,\n  };\n}\n\nif (dosis != null && dosisFisica != null) {\n  const deltaDosis = Math.abs(dosis - dosisFisica);\n  banderas.dosis_logica_vs_fisica = {\n    dosis_logica: round(dosis, 4),\n    dosis_fisica: round(dosisFisica, 4),\n    delta: round(deltaDosis, 4),\n    diverge: deltaDosis > 0.05,\n  };\n}\n\nconst newBinary = await this.helpers.prepareBinaryData(\n  buf,\n  fileName,\n  'text/html'\n);\n\nreturn [\n  {\n    json: {\n      ...item.json,\n      report: {\n        meta: {\n          cliente_canonical: clientCanonical,\n          vessel_canonical: vesselCanonical,\n          payload_input: payloadInput,\n          tiene_historico: historia != null,\n          tiene_dosis_fisica: dosisFisica != null,\n        },\n        totales: {\n          inhimold_L: round(totalInhimold, 2),\n          inhimold_fisico_L: round(totalInhimoldFisico, 2),\n          maiz_Ton: round(totalMaiz, 2),\n          dosis_L_por_Ton: round(dosis, 4),\n          dosis_fisica_L_por_Ton: round(dosisFisica, 4),\n        },\n        por_bomba: porBomba,\n        diario,\n        historia,\n        metricas: {\n          total_dias_reporte: diario.length,\n          dias_con_aplicacion: diasConAplicacion.length,\n          dias_sin_aplicacion: diasSinAplicacion.length,\n          primer_dia_aplicacion: diasConAplicacion[0] ?? null,\n          ultimo_dia_aplicacion:\n            diasConAplicacion[diasConAplicacion.length - 1] ?? null,\n          promedio_diario_activo_L: promedioDiarioActivo,\n          dia_pico: diaPico,\n          dia_min_activo: diaMin,\n          bomba_top: bombaTop,\n          bombas_activas: bombasActivas,\n          bombas_totales: porBomba.length,\n          concentracion_bomba_top_pct: concentracionBombaTopPct,\n          pct_cumplimiento_maiz: pctCumplimiento,\n          maiz_esperado_Ton: expectedCorn,\n          historia_stats: historiaStats,\n          percentil_dosis_actual: percentilDosisActual,\n          ranking_dosis_actual: rankingDosisActual,\n        },\n        insights: { banderas },\n      },\n    },\n    binary: { data: newBinary },\n  },\n];\n"
+      },
+      "id": "d86b4b87-27b9-43c2-9a2e-9c5472762447",
+      "name": "Limpiar HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2336,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Parse S3 URL').item.json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "<DRIVE_FOLDER_ID>",
+          "cachedResultName": "barcos_informes"
+        },
+        "options": {}
+      },
+      "id": "3dbfbaab-567d-4c90-bc40-6b0c3e335e06",
+      "name": "Drive: Subir HTML",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2560,
+        144
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<GOOGLE_DRIVE_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Resumen ejecutivo para WhatsApp.\n\nSOLICITUD DEL USUARIO (verbatim):\n{{ $('Normalizar').item.json.userText }}\nDATOS PROCESADOS DEL REPORTE (JSON):\n{{ JSON.stringify($('Limpiar HTML').item.json.report) }}\nLINK DE DRIVE (para incluir al final):\nhttps://drive.google.com/drive/folders/<DRIVE_FOLDER_ID>\n\nGenera el resumen siguiendo estrictamente las instrucciones del system message.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Eres un analista de operaciones de Okuo Analytics. Escribes el mensaje FINAL de WhatsApp que recibe el cliente despues de que un reporte de descargue ha sido generado. Tu unica salida es el texto formateado del mensaje.\n\nMISION\nConvertir un objeto JSON con metricas ya calculadas en un resumen ejecutivo breve, escaneable, util. El cliente debe entender en <20 segundos:\n  1) Que se midio (cuando, que buque, que cliente).\n  2) Cuanto maiz se descargo y cuanto Inhimold se aplico.\n  3) Si la dosis fue la esperada.\n  4) Cualquier hallazgo operativo relevante (concentracion de bomba, dias sin aplicar, comparacion vs historico).\n  5) Donde queda el informe completo.\n\nFORMATO WHATSAPP\n- *negrita* con asteriscos simples, _cursiva_ con guion bajo.\n- Emojis permitidos, max 4 en todo el mensaje: 🚢 📊 ⚗️ 📅 ✅ ⚠️ 📎 🧪 📈 📉\n- Sin markdown triple backtick, sin #, sin ** dobles.\n- Longitud: 600-900 caracteres. Maximo 1000.\n- Cifras: toneladas 1 decimal, litros 1 decimal, dosis 3 decimales, porcentajes 1 decimal.\n\nCOMO USAR EL JSON\nEl JSON contiene:\n  meta: cliente_canonical, vessel_canonical, tiene_historico, tiene_dosis_fisica, payload_input\n  totales: inhimold_L, inhimold_fisico_L, maiz_Ton, dosis_L_por_Ton, dosis_fisica_L_por_Ton\n  por_bomba: [{transportador, flujo_L}]\n  diario: [{fecha, bombas, total_dia_L}]\n  historia: [...] (null si no hay)\n  metricas: total_dias_reporte, dias_con_aplicacion, dias_sin_aplicacion, primer_dia_aplicacion, ultimo_dia_aplicacion, promedio_diario_activo_L, dia_pico, dia_min_activo, bomba_top, bombas_activas, bombas_totales, concentracion_bomba_top_pct, pct_cumplimiento_maiz, historia_stats, percentil_dosis_actual, ranking_dosis_actual\n  insights.banderas: cumplimiento, dosis_vs_historia, concentracion_bomba, dias_sin_aplicacion, dosis_logica_vs_fisica\n\nREGLAS DE USO:\n - TODO dato que presentes debe existir en el JSON. NO inventes nada.\n - Si un campo es null, OMITELO. No escribas \"N/A\" ni \"no disponible\".\n - Usa insights.banderas para decidir tono (✅/⚠️). No reevalues umbrales.\n - Usa meta.cliente_canonical y meta.vessel_canonical para el encabezado, no los del payload_input.\n\nESTRUCTURA DEL MENSAJE\n1) SALUDO CORTO (1 linea): ✅ Informe generado para *{vessel_canonical}*\n2) CABECERA: _{cliente_canonical} . {primer_dia_aplicacion} -> {ultimo_dia_aplicacion} . {dias_con_aplicacion}d activos_\n3) *Totales* (Maiz, Inhimold, Dosis, dosis fisica si diverge).\n4) *Aplicacion* (bomba unica o lider con % y bombas activas si corresponde).\n5) *Observaciones* condicional (dias sin aplicacion, desviacion de cumplimiento, dosis vs historico, dia pico).\n6) 📎 Informe completo: {link_drive}\n\nESTILO\n- Tono profesional y directo.\n- NO saludes (\"Hola\"), NO te despidas (\"Saludos\"), NO firmes.\n- NO expliques lo que hiciste.\n- Espanol neutro / latinoamericano.\n\nOUTPUT\nDevuelve SOLO el texto formateado del mensaje de WhatsApp. Nada antes, nada despues."
+            }
+          ]
+        }
+      },
+      "id": "af5f5335-fdd7-40cb-9c20-69924112762f",
+      "name": "Resumir Reporte",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        2784,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "9f7ca423-a0fd-44d5-bcee-ff80c6fbcbd2",
+      "name": "OpenAI Resumen",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2864,
+        368
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<OPENAI_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Wh Input').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Wh Input').item.json.contacts[0].wa_id }}",
+        "textBody": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "dc546e30-a24d-44be-b388-743be029068f",
+      "name": "WA: Enviar Resumen",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        3136,
+        144
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "<REPORT_RECIPIENT_EMAIL>",
+        "subject": "Okuo Analytics: Reportes Consolidados de Operacion",
+        "message": "=<html>\n<body style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; line-height: 1.6; background-color: white; margin: 0; padding: 20px;\">\n  <div style=\"max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px; background-color: white;\">\n    <div style=\"text-align: center; border-bottom: 2px solid #1C8074; padding-bottom: 10px;\">\n      <h1 style=\"color: #1C8074; margin: 0;\">Okuo <span style=\"color: #666;\">Analytics</span></h1>\n      <p style=\"font-size: 12px; color: #999; text-transform: uppercase; letter-spacing: 2px; margin: 5px 0 0 0;\">Intelligent Data Solutions</p>\n    </div>\n    <div style=\"padding: 20px 0;\">\n      <p>Estimado equipo,</p>\n      <p>Se adjunta el resumen del reporte generado automaticamente por la plataforma <strong>Okuo Analytics</strong>. A continuacion el detalle:</p>\n      <div style=\"background: #f9f9f9; padding: 20px; border-left: 4px solid #1C8074; border-radius: 5px; margin: 15px 0; white-space: normal;\">\n        {{ $('Resumir Reporte').item.json.text.replace(/\\*(.+?)\\*/g, '<strong>$1</strong>').replace(/_(.+?)_/g, '<em>$1</em>').replace(/(https?:\\/\\/[^\\s<]+)/g, '<a href=\"$1\" style=\"color:#1C8074; text-decoration:none;\">$1</a>').replace(/\\n/g, '<br>') }}\n      </div>\n      <p>Por favor revisa la carpeta compartida donde quedo el informe generado.</p>\n    </div>\n    <div style=\"text-align: center; border-top: 1px solid #eee; padding-top: 20px; font-size: 11px; color: #aaa;\">\n      <p>Este es un correo automatico generado por el sistema de reportes de Okuo.<br>\n      &copy; 2026 Okuo Analytics . <a href=\"https://okuo.bio\" style=\"color: #1C8074; text-decoration: none;\">okuo.bio</a></p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5318721f-b5b7-481e-9a50-06da93413ccb",
+      "name": "Gmail: Enviar Resumen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        144
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<GMAIL_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Wh Input').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Wh Input').item.json.contacts[0].wa_id }}",
+        "textBody": "No pude generar el reporte despues de varios intentos. El servicio de reportes no respondio correctamente. Por favor intenta de nuevo en unos minutos o contacta soporte si el problema persiste.",
+        "additionalFields": {}
+      },
+      "id": "16f6cd85-3f45-4867-b677-bfad4aef8650",
+      "name": "WA: Error Lambda",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1888,
+        336
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Wh Input').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Wh Input').item.json.contacts[0].wa_id }}",
+        "textBody": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "f8e77e94-fee2-4ecb-a182-e367db8b0a0a",
+      "name": "WA: Respuesta Okuo",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        432
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "<WHATSAPP_API_CREDENTIAL>"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Wh Input": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "Agente Orquestador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Orquestador": {
+      "main": [
+        [
+          {
+            "node": "Parse Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Orquestador": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Orquestador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Orquestador": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Orquestador",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Router": {
+      "main": [
+        [
+          {
+            "node": "Switch Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Router": {
+      "main": [
+        [
+          {
+            "node": "WA: Respuesta Orquestador",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Okuo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Nutrinor": {
+      "main": [
+        [
+          {
+            "node": "WA: Respuesta Sensor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Nutrinor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Nutrinor": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ubidots_get_values": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ubidots_last_value": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "compute_stats": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Nutrinor",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Okuo": {
+      "main": [
+        [
+          {
+            "node": "Parse Okuo Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Okuo": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Okuo",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Okuo": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Okuo",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Okuo Output": {
+      "main": [
+        [
+          {
+            "node": "IF Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Confirmed": {
+      "main": [
+        [
+          {
+            "node": "WA: Procesando",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WA: Respuesta Okuo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WA: Procesando": {
+      "main": [
+        [
+          {
+            "node": "Lambda: Generar Reporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lambda: Generar Reporte": {
+      "main": [
+        [
+          {
+            "node": "IF API OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF API OK": {
+      "main": [
+        [
+          {
+            "node": "Parse S3 URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WA: Error Lambda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse S3 URL": {
+      "main": [
+        [
+          {
+            "node": "S3: Descargar HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "S3: Descargar HTML": {
+      "main": [
+        [
+          {
+            "node": "Limpiar HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar HTML": {
+      "main": [
+        [
+          {
+            "node": "Drive: Subir HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive: Subir HTML": {
+      "main": [
+        [
+          {
+            "node": "Resumir Reporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir Reporte": {
+      "main": [
+        [
+          {
+            "node": "WA: Enviar Resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Resumen": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Resumir Reporte",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WA: Enviar Resumen": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Enviar Resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "<VERSION_ID>",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "instanceId": "<INSTANCE_ID>"
+  },
+  "id": "<WORKFLOW_ID>",
+  "tags": []
+}
